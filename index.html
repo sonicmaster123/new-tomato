@@ -437,19 +437,26 @@
                     this.isWorkMode = savedState.isWorkMode;
                     this.currentTime = savedState.currentTime;
                     this.lastUpdated = savedState.lastUpdated;
-                    this.wasRunning = savedState.isRunning;
+                    const wasRunning = savedState.isRunning;
                     
-                    if (this.wasRunning) {
-                        this.syncTime();
+                    let shouldAutoResume = false;
+                    
+                    if (wasRunning) {
+                        shouldAutoResume = this.syncTime();
                     }
                     
                     this.updateModeDisplay();
+                    
+                    if (shouldAutoResume && this.currentTime > 0) {
+                        setTimeout(() => {
+                            this.startTimer();
+                        }, 100);
+                    }
                 } else {
                     this.currentTime = this.workDuration;
                     this.isWorkMode = true;
                     this.isRunning = false;
                     this.lastUpdated = Date.now();
-                    this.wasRunning = false;
                 }
             }
 
@@ -457,27 +464,39 @@
                 const now = Date.now();
                 const elapsedSeconds = Math.floor((now - this.lastUpdated) / 1000);
                 
-                if (elapsedSeconds > 0) {
-                    let remainingSeconds = elapsedSeconds;
-                    
-                    while (remainingSeconds > 0 && this.currentTime > 0) {
-                        if (remainingSeconds >= this.currentTime) {
-                            remainingSeconds -= this.currentTime;
-                            this.currentTime = 0;
-                            this.autoSwitchMode();
-                        } else {
-                            this.currentTime -= remainingSeconds;
-                            remainingSeconds = 0;
-                        }
+                if (elapsedSeconds <= 0) {
+                    return true;
+                }
+                
+                let remainingSeconds = elapsedSeconds;
+                let switchedDuringSync = false;
+                
+                while (remainingSeconds > 0 && this.currentTime > 0) {
+                    if (remainingSeconds >= this.currentTime) {
+                        remainingSeconds -= this.currentTime;
+                        this.currentTime = 0;
+                        this.autoSwitchMode();
+                        switchedDuringSync = true;
+                    } else {
+                        this.currentTime -= remainingSeconds;
+                        remainingSeconds = 0;
                     }
-                    
+                }
+                
+                if (this.currentTime < 0) {
+                    this.currentTime = 0;
+                }
+                
+                if (switchedDuringSync && this.currentTime > 0) {
+                    this.currentTime -= remainingSeconds;
                     if (this.currentTime < 0) {
                         this.currentTime = 0;
                     }
                 }
                 
                 this.isRunning = false;
-                this.wasRunning = false;
+                
+                return !switchedDuringSync && this.currentTime > 0;
             }
 
             autoSwitchMode() {
