@@ -417,18 +417,171 @@
             constructor() {
                 this.workDuration = 25 * 60;
                 this.breakDuration = 5 * 60;
-                this.currentTime = this.workDuration;
-                this.isRunning = false;
-                this.isWorkMode = true;
                 this.timerInterval = null;
                 this.titleInterval = null;
                 this.originalTitle = '番茄钟计时器';
                 this.circleCircumference = 2 * Math.PI * 150;
+                this.STORAGE_KEY = 'pomodoro_timer_state';
                 
                 this.initElements();
                 this.initTimeline();
+                this.initState();
                 this.bindEvents();
                 this.updateDisplay();
+            }
+
+            initState() {
+                const savedState = this.loadState();
+                
+                if (savedState) {
+                    this.isWorkMode = savedState.isWorkMode;
+                    this.currentTime = savedState.currentTime;
+                    this.lastUpdated = savedState.lastUpdated;
+                    this.wasRunning = savedState.isRunning;
+                    
+                    if (this.wasRunning) {
+                        this.syncTime();
+                    }
+                    
+                    this.updateModeDisplay();
+                } else {
+                    this.currentTime = this.workDuration;
+                    this.isWorkMode = true;
+                    this.isRunning = false;
+                    this.lastUpdated = Date.now();
+                    this.wasRunning = false;
+                }
+            }
+
+            syncTime() {
+                const now = Date.now();
+                const elapsedSeconds = Math.floor((now - this.lastUpdated) / 1000);
+                
+                if (elapsedSeconds > 0) {
+                    let remainingSeconds = elapsedSeconds;
+                    
+                    while (remainingSeconds > 0 && this.currentTime > 0) {
+                        if (remainingSeconds >= this.currentTime) {
+                            remainingSeconds -= this.currentTime;
+                            this.currentTime = 0;
+                            this.autoSwitchMode();
+                        } else {
+                            this.currentTime -= remainingSeconds;
+                            remainingSeconds = 0;
+                        }
+                    }
+                    
+                    if (this.currentTime < 0) {
+                        this.currentTime = 0;
+                    }
+                }
+                
+                this.isRunning = false;
+                this.wasRunning = false;
+            }
+
+            autoSwitchMode() {
+                this.isWorkMode = !this.isWorkMode;
+                
+                if (this.isWorkMode) {
+                    this.currentTime = this.workDuration;
+                } else {
+                    this.currentTime = this.breakDuration;
+                }
+                
+                this.updateModeDisplay();
+            }
+
+            updateModeDisplay() {
+                if (this.isWorkMode) {
+                    this.phaseDisplay.textContent = '工作模式';
+                    this.body.classList.remove('break-mode');
+                } else {
+                    this.phaseDisplay.textContent = '休息模式';
+                    this.body.classList.add('break-mode');
+                }
+                
+                this.updateTimelineLabels();
+            }
+
+            saveState() {
+                try {
+                    const state = {
+                        isWorkMode: this.isWorkMode,
+                        currentTime: this.currentTime,
+                        isRunning: this.isRunning,
+                        lastUpdated: Date.now(),
+                        version: '1.0'
+                    };
+                    
+                    const stateString = JSON.stringify(state);
+                    localStorage.setItem(this.STORAGE_KEY, stateString);
+                    
+                    return true;
+                } catch (error) {
+                    console.warn('Failed to save timer state:', error);
+                    return false;
+                }
+            }
+
+            loadState() {
+                try {
+                    const stateString = localStorage.getItem(this.STORAGE_KEY);
+                    
+                    if (!stateString) {
+                        return null;
+                    }
+                    
+                    const state = JSON.parse(stateString);
+                    
+                    if (!this.validateState(state)) {
+                        console.warn('Invalid saved state, using defaults');
+                        this.clearState();
+                        return null;
+                    }
+                    
+                    return state;
+                } catch (error) {
+                    console.warn('Failed to load timer state:', error);
+                    this.clearState();
+                    return null;
+                }
+            }
+
+            validateState(state) {
+                if (typeof state !== 'object' || state === null) {
+                    return false;
+                }
+                
+                if (typeof state.isWorkMode !== 'boolean') {
+                    return false;
+                }
+                
+                if (typeof state.currentTime !== 'number' || state.currentTime < 0) {
+                    return false;
+                }
+                
+                if (typeof state.isRunning !== 'boolean') {
+                    return false;
+                }
+                
+                if (typeof state.lastUpdated !== 'number' || state.lastUpdated <= 0) {
+                    return false;
+                }
+                
+                if (state.version && state.version !== '1.0') {
+                    return false;
+                }
+                
+                return true;
+            }
+
+            clearState() {
+                try {
+                    localStorage.removeItem(this.STORAGE_KEY);
+                } catch (error) {
+                    console.warn('Failed to clear timer state:', error);
+                }
             }
 
             initElements() {
@@ -486,9 +639,12 @@
                 this.startPauseBtn.classList.add('btn-pause');
                 this.timerCircle.classList.add('running');
 
+                this.saveState();
+
                 this.timerInterval = setInterval(() => {
                     this.currentTime--;
                     this.updateDisplay();
+                    this.saveState();
 
                     if (this.currentTime <= 0) {
                         this.timerComplete();
@@ -504,6 +660,7 @@
                 this.timerCircle.classList.remove('running');
 
                 clearInterval(this.timerInterval);
+                this.saveState();
             }
 
             resetTimer() {
@@ -511,6 +668,7 @@
                 this.currentTime = this.isWorkMode ? this.workDuration : this.breakDuration;
                 this.updateDisplay();
                 this.stopTitleFlash();
+                this.saveState();
             }
 
             timerComplete() {
@@ -525,16 +683,13 @@
                 
                 if (this.isWorkMode) {
                     this.currentTime = this.workDuration;
-                    this.phaseDisplay.textContent = '工作模式';
-                    this.body.classList.remove('break-mode');
                 } else {
                     this.currentTime = this.breakDuration;
-                    this.phaseDisplay.textContent = '休息模式';
-                    this.body.classList.add('break-mode');
                 }
                 
-                this.updateTimelineLabels();
+                this.updateModeDisplay();
                 this.updateDisplay();
+                this.saveState();
             }
 
             updateDisplay() {
