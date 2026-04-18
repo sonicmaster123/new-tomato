@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>番茄钟计时器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background 0.5s ease;
+        }
+
+        body.break-mode {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        }
+
+        .container {
+            text-align: center;
+        }
+
+        .phase-display {
+            font-size: 2.5rem;
+            font-weight: 600;
+            color: white;
+            margin-bottom: 30px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            letter-spacing: 2px;
+        }
+
+        .timer-wrapper {
+            width: 300px;
+            height: 300px;
+            margin: 0 auto 40px;
+            position: relative;
+        }
+
+        .timer-circle {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2),
+                        0 5px 15px rgba(0, 0, 0, 0.1),
+                        inset 0 0 20px rgba(255, 255, 255, 0.05);
+            transition: all 0.3s ease;
+            position: relative;
+            z-index: 1;
+        }
+
+        .timer-circle:hover {
+            transform: scale(1.02);
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25),
+                        0 8px 20px rgba(0, 0, 0, 0.15),
+                        inset 0 0 25px rgba(255, 255, 255, 0.1);
+        }
+
+        .timer-display {
+            font-size: 5rem;
+            font-weight: 700;
+            color: white;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.3);
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 3px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .progress-ring {
+            position: absolute;
+            top: -10px;
+            left: -10px;
+            width: calc(100% + 20px);
+            height: calc(100% + 20px);
+            transform: rotate(-90deg);
+            z-index: 0;
+        }
+
+        .progress-ring__circle {
+            fill: transparent;
+            stroke: rgba(255, 255, 255, 0.2);
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s linear, stroke 0.5s ease;
+        }
+
+        .progress-ring__circle--progress {
+            stroke: rgba(255, 255, 255, 0.9);
+            stroke-dasharray: 942.48;
+            stroke-dashoffset: 0;
+            filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.5));
+        }
+
+        .progress-info {
+            margin-top: 10px;
+            font-size: 1rem;
+            color: rgba(255, 255, 255, 0.8);
+            font-weight: 500;
+            letter-spacing: 1px;
+        }
+
+        .timeline-container {
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto 30px;
+            padding: 0 20px;
+        }
+
+        .timeline {
+            position: relative;
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .timeline-track {
+            position: absolute;
+            width: 100%;
+            height: 12px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .timeline-track__fill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.5));
+            border-radius: 6px;
+            transition: width 1s linear;
+            width: 0%;
+        }
+
+        .timeline-segments {
+            position: absolute;
+            width: 100%;
+            height: 12px;
+            display: flex;
+            z-index: 1;
+        }
+
+        .timeline-segment {
+            height: 100%;
+            position: relative;
+        }
+
+        .timeline-segment--work {
+            background: rgba(102, 126, 234, 0.6);
+            border-radius: 6px 0 0 6px;
+        }
+
+        .timeline-segment--break {
+            background: rgba(17, 153, 142, 0.6);
+            border-radius: 0 6px 6px 0;
+        }
+
+        .timeline-divider {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 2px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.8);
+            z-index: 2;
+        }
+
+        .timeline-marker {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            background: white;
+            border-radius: 50%;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+            z-index: 3;
+            transition: left 1s linear;
+        }
+
+        .timeline-labels {
+            position: absolute;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            top: 60px;
+        }
+
+        .timeline-label {
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.9);
+            font-weight: 600;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        .timeline-label--current {
+            color: white;
+            font-size: 1rem;
+            text-decoration: underline;
+        }
+
+        .next-phase-info {
+            text-align: center;
+            margin-top: 5px;
+            font-size: 0.95rem;
+            color: rgba(255, 255, 255, 0.8);
+            font-weight: 500;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        .btn {
+            padding: 15px 40px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .btn:hover::before {
+            left: 100%;
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            box-shadow: 0 8px 25px rgba(240, 147, 251, 0.4);
+        }
+
+        .btn-start:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 35px rgba(240, 147, 251, 0.5);
+        }
+
+        .btn-start:active {
+            transform: translateY(-1px);
+        }
+
+        .btn-pause {
+            background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+            color: #8b4513;
+            box-shadow: 0 8px 25px rgba(252, 182, 159, 0.4);
+        }
+
+        .btn-pause:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 35px rgba(252, 182, 159, 0.5);
+        }
+
+        .btn-reset {
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            color: #333;
+            box-shadow: 0 8px 25px rgba(168, 237, 234, 0.4);
+        }
+
+        .btn-reset:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 35px rgba(168, 237, 234, 0.5);
+        }
+
+        .btn:active {
+            transform: translateY(-1px);
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+        }
+
+        .timer-circle.running {
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @media (max-width: 480px) {
+            .timer-wrapper {
+                width: 250px;
+                height: 250px;
+            }
+
+            .timer-display {
+                font-size: 4rem;
+            }
+
+            .phase-display {
+                font-size: 2rem;
+            }
+
+            .btn {
+                padding: 12px 30px;
+                font-size: 1rem;
+            }
+
+            .controls {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .timeline-container {
+                max-width: 300px;
+            }
+
+            .timeline-labels {
+                top: 50px;
+            }
+
+            .timeline-label {
+                font-size: 0.8rem;
+            }
+
+            .timeline-label--current {
+                font-size: 0.9rem;
+            }
+
+            .next-phase-info {
+                font-size: 0.85rem;
+            }
+
+            .progress-ring__circle {
+                stroke-width: 6;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="phase-display" id="phaseDisplay">工作模式</div>
+        
+        <div class="timeline-container">
+            <div class="timeline">
+                <div class="timeline-track">
+                    <div class="timeline-track__fill" id="timelineTrackFill"></div>
+                </div>
+                
+                <div class="timeline-segments">
+                    <div class="timeline-segment timeline-segment--work" id="workSegment"></div>
+                    <div class="timeline-divider" id="phaseDivider"></div>
+                    <div class="timeline-segment timeline-segment--break" id="breakSegment"></div>
+                </div>
+                
+                <div class="timeline-marker" id="timelineMarker" style="left: 0%;"></div>
+                
+                <div class="timeline-labels">
+                    <div class="timeline-label timeline-label--current" id="workLabel">工作 (25:00)</div>
+                    <div class="timeline-label" id="breakLabel">休息 (5:00)</div>
+                </div>
+            </div>
+            <div class="next-phase-info" id="nextPhaseInfo">距离休息还有 25:00</div>
+        </div>
+        
+        <div class="timer-wrapper">
+            <svg class="progress-ring" id="progressRing" width="320" height="320">
+                <circle class="progress-ring__circle" cx="160" cy="160" r="150" stroke-width="8"/>
+                <circle class="progress-ring__circle progress-ring__circle--progress" 
+                        id="progressCircle"
+                        cx="160" cy="160" r="150" 
+                        stroke-width="8"
+                        stroke-dasharray="942.48"
+                        stroke-dashoffset="0"/>
+            </svg>
+            
+            <div class="timer-circle" id="timerCircle">
+                <div class="timer-display" id="timerDisplay">25:00</div>
+                <div class="progress-info" id="progressInfo">进度: 0%</div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button class="btn btn-start" id="startPauseBtn">开始</button>
+            <button class="btn btn-reset" id="resetBtn">重置</button>
+        </div>
+    </div>
+
+    <script>
+        class PomodoroTimer {
+            constructor() {
+                this.workDuration = 25 * 60;
+                this.breakDuration = 5 * 60;
+                this.timerInterval = null;
+                this.titleInterval = null;
+                this.originalTitle = '番茄钟计时器';
+                this.circleCircumference = 2 * Math.PI * 150;
+                this.STORAGE_KEY = 'pomodoro_timer_state';
+                
+                this.initElements();
+                this.initTimeline();
+                this.initState();
+                this.bindEvents();
+                this.updateDisplay();
+            }
+
+            initState() {
+                const savedState = this.loadState();
+                
+                if (savedState) {
+                    this.isWorkMode = savedState.isWorkMode;
+                    this.currentTime = savedState.currentTime;
+                    this.lastUpdated = savedState.lastUpdated;
+                    const wasRunning = savedState.isRunning;
+                    
+                    let shouldAutoResume = false;
+                    
+                    if (wasRunning) {
+                        shouldAutoResume = this.syncTime();
+                    }
+                    
+                    this.updateModeDisplay();
+                    
+                    if (shouldAutoResume && this.currentTime > 0) {
+                        setTimeout(() => {
+                            this.startTimer();
+                        }, 100);
+                    }
+                } else {
+                    this.currentTime = this.workDuration;
+                    this.isWorkMode = true;
+                    this.isRunning = false;
+                    this.lastUpdated = Date.now();
+                }
+            }
+
+            syncTime() {
+                const now = Date.now();
+                const elapsedSeconds = Math.floor((now - this.lastUpdated) / 1000);
+                
+                if (elapsedSeconds <= 0) {
+                    return true;
+                }
+                
+                let remainingSeconds = elapsedSeconds;
+                let switchedDuringSync = false;
+                
+                while (remainingSeconds > 0 && this.currentTime > 0) {
+                    if (remainingSeconds >= this.currentTime) {
+                        remainingSeconds -= this.currentTime;
+                        this.currentTime = 0;
+                        this.autoSwitchMode();
+                        switchedDuringSync = true;
+                    } else {
+                        this.currentTime -= remainingSeconds;
+                        remainingSeconds = 0;
+                    }
+                }
+                
+                if (this.currentTime < 0) {
+                    this.currentTime = 0;
+                }
+                
+                if (switchedDuringSync && this.currentTime > 0) {
+                    this.currentTime -= remainingSeconds;
+                    if (this.currentTime < 0) {
+                        this.currentTime = 0;
+                    }
+                }
+                
+                this.isRunning = false;
+                
+                return !switchedDuringSync && this.currentTime > 0;
+            }
+
+            autoSwitchMode() {
+                this.isWorkMode = !this.isWorkMode;
+                
+                if (this.isWorkMode) {
+                    this.currentTime = this.workDuration;
+                } else {
+                    this.currentTime = this.breakDuration;
+                }
+                
+                this.updateModeDisplay();
+            }
+
+            updateModeDisplay() {
+                if (this.isWorkMode) {
+                    this.phaseDisplay.textContent = '工作模式';
+                    this.body.classList.remove('break-mode');
+                } else {
+                    this.phaseDisplay.textContent = '休息模式';
+                    this.body.classList.add('break-mode');
+                }
+                
+                this.updateTimelineLabels();
+            }
+
+            saveState() {
+                try {
+                    const state = {
+                        isWorkMode: this.isWorkMode,
+                        currentTime: this.currentTime,
+                        isRunning: this.isRunning,
+                        lastUpdated: Date.now(),
+                        version: '1.0'
+                    };
+                    
+                    const stateString = JSON.stringify(state);
+                    localStorage.setItem(this.STORAGE_KEY, stateString);
+                    
+                    return true;
+                } catch (error) {
+                    console.warn('Failed to save timer state:', error);
+                    return false;
+                }
+            }
+
+            loadState() {
+                try {
+                    const stateString = localStorage.getItem(this.STORAGE_KEY);
+                    
+                    if (!stateString) {
+                        return null;
+                    }
+                    
+                    const state = JSON.parse(stateString);
+                    
+                    if (!this.validateState(state)) {
+                        console.warn('Invalid saved state, using defaults');
+                        this.clearState();
+                        return null;
+                    }
+                    
+                    return state;
+                } catch (error) {
+                    console.warn('Failed to load timer state:', error);
+                    this.clearState();
+                    return null;
+                }
+            }
+
+            validateState(state) {
+                if (typeof state !== 'object' || state === null) {
+                    return false;
+                }
+                
+                if (typeof state.isWorkMode !== 'boolean') {
+                    return false;
+                }
+                
+                if (typeof state.currentTime !== 'number' || state.currentTime < 0) {
+                    return false;
+                }
+                
+                if (typeof state.isRunning !== 'boolean') {
+                    return false;
+                }
+                
+                if (typeof state.lastUpdated !== 'number' || state.lastUpdated <= 0) {
+                    return false;
+                }
+                
+                if (state.version && state.version !== '1.0') {
+                    return false;
+                }
+                
+                return true;
+            }
+
+            clearState() {
+                try {
+                    localStorage.removeItem(this.STORAGE_KEY);
+                } catch (error) {
+                    console.warn('Failed to clear timer state:', error);
+                }
+            }
+
+            initElements() {
+                this.timerDisplay = document.getElementById('timerDisplay');
+                this.timerCircle = document.getElementById('timerCircle');
+                this.phaseDisplay = document.getElementById('phaseDisplay');
+                this.startPauseBtn = document.getElementById('startPauseBtn');
+                this.resetBtn = document.getElementById('resetBtn');
+                this.body = document.body;
+                
+                this.progressCircle = document.getElementById('progressCircle');
+                this.progressInfo = document.getElementById('progressInfo');
+                this.timelineTrackFill = document.getElementById('timelineTrackFill');
+                this.timelineMarker = document.getElementById('timelineMarker');
+                this.workSegment = document.getElementById('workSegment');
+                this.breakSegment = document.getElementById('breakSegment');
+                this.phaseDivider = document.getElementById('phaseDivider');
+                this.workLabel = document.getElementById('workLabel');
+                this.breakLabel = document.getElementById('breakLabel');
+                this.nextPhaseInfo = document.getElementById('nextPhaseInfo');
+            }
+
+            initTimeline() {
+                const totalDuration = this.workDuration + this.breakDuration;
+                const workPercentage = (this.workDuration / totalDuration) * 100;
+                const breakPercentage = (this.breakDuration / totalDuration) * 100;
+                
+                this.workSegment.style.width = `${workPercentage}%`;
+                this.breakSegment.style.width = `${breakPercentage}%`;
+                this.phaseDivider.style.left = `${workPercentage}%`;
+                
+                this.workLabel.textContent = `工作 (${this.formatTimeDisplay(this.workDuration)})`;
+                this.breakLabel.textContent = `休息 (${this.formatTimeDisplay(this.breakDuration)})`;
+                
+                this.updateTimelineLabels();
+            }
+
+            bindEvents() {
+                this.startPauseBtn.addEventListener('click', () => this.toggleTimer());
+                this.resetBtn.addEventListener('click', () => this.resetTimer());
+            }
+
+            toggleTimer() {
+                if (this.isRunning) {
+                    this.pauseTimer();
+                } else {
+                    this.startTimer();
+                }
+            }
+
+            startTimer() {
+                this.isRunning = true;
+                this.startPauseBtn.textContent = '暂停';
+                this.startPauseBtn.classList.remove('btn-start');
+                this.startPauseBtn.classList.add('btn-pause');
+                this.timerCircle.classList.add('running');
+
+                this.saveState();
+
+                this.timerInterval = setInterval(() => {
+                    this.currentTime--;
+                    this.updateDisplay();
+                    this.saveState();
+
+                    if (this.currentTime <= 0) {
+                        this.timerComplete();
+                    }
+                }, 1000);
+            }
+
+            pauseTimer() {
+                this.isRunning = false;
+                this.startPauseBtn.textContent = '开始';
+                this.startPauseBtn.classList.remove('btn-pause');
+                this.startPauseBtn.classList.add('btn-start');
+                this.timerCircle.classList.remove('running');
+
+                clearInterval(this.timerInterval);
+                this.saveState();
+            }
+
+            resetTimer() {
+                this.pauseTimer();
+                this.currentTime = this.isWorkMode ? this.workDuration : this.breakDuration;
+                this.updateDisplay();
+                this.stopTitleFlash();
+                this.saveState();
+            }
+
+            timerComplete() {
+                this.pauseTimer();
+                this.playNotification();
+                this.startTitleFlash();
+                this.switchMode();
+            }
+
+            switchMode() {
+                this.isWorkMode = !this.isWorkMode;
+                
+                if (this.isWorkMode) {
+                    this.currentTime = this.workDuration;
+                } else {
+                    this.currentTime = this.breakDuration;
+                }
+                
+                this.updateModeDisplay();
+                this.updateDisplay();
+                this.saveState();
+            }
+
+            updateDisplay() {
+                const minutes = Math.floor(this.currentTime / 60);
+                const seconds = this.currentTime % 60;
+                this.timerDisplay.textContent = `${this.formatTime(minutes)}:${this.formatTime(seconds)}`;
+                
+                this.updateProgress();
+                this.updateTimeline();
+                this.updateNextPhaseInfo();
+            }
+
+            updateProgress() {
+                const totalDuration = this.isWorkMode ? this.workDuration : this.breakDuration;
+                const elapsedTime = totalDuration - this.currentTime;
+                const progressPercentage = (elapsedTime / totalDuration) * 100;
+                
+                const offset = this.circleCircumference - (progressPercentage / 100) * this.circleCircumference;
+                this.progressCircle.style.strokeDashoffset = offset;
+                
+                this.progressInfo.textContent = `进度: ${Math.round(progressPercentage)}%`;
+            }
+
+            updateTimeline() {
+                const totalDuration = this.workDuration + this.breakDuration;
+                let totalElapsedTime;
+                
+                if (this.isWorkMode) {
+                    totalElapsedTime = this.workDuration - this.currentTime;
+                } else {
+                    totalElapsedTime = this.workDuration + (this.breakDuration - this.currentTime);
+                }
+                
+                const totalProgressPercentage = (totalElapsedTime / totalDuration) * 100;
+                
+                this.timelineMarker.style.left = `${totalProgressPercentage}%`;
+                this.timelineTrackFill.style.width = `${totalProgressPercentage}%`;
+            }
+
+            updateTimelineLabels() {
+                if (this.isWorkMode) {
+                    this.workLabel.classList.add('timeline-label--current');
+                    this.breakLabel.classList.remove('timeline-label--current');
+                } else {
+                    this.workLabel.classList.remove('timeline-label--current');
+                    this.breakLabel.classList.add('timeline-label--current');
+                }
+            }
+
+            updateNextPhaseInfo() {
+                const nextPhase = this.isWorkMode ? '休息' : '工作';
+                const minutes = Math.floor(this.currentTime / 60);
+                const seconds = this.currentTime % 60;
+                
+                this.nextPhaseInfo.textContent = `距离${nextPhase}还有 ${this.formatTime(minutes)}:${this.formatTime(seconds)}`;
+            }
+
+            formatTime(time) {
+                return time.toString().padStart(2, '0');
+            }
+
+            formatTimeDisplay(totalSeconds) {
+                const minutes = Math.floor(totalSeconds / 60);
+                const seconds = totalSeconds % 60;
+                return `${this.formatTime(minutes)}:${this.formatTime(seconds)}`;
+            }
+
+            playNotification() {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                
+                const playTone = (frequency, startTime, duration, volume) => {
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    
+                    oscillator.frequency.value = frequency;
+                    oscillator.type = 'sine';
+                    
+                    gainNode.gain.setValueAtTime(volume, audioContext.currentTime + startTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + startTime + duration);
+                    
+                    oscillator.start(audioContext.currentTime + startTime);
+                    oscillator.stop(audioContext.currentTime + startTime + duration);
+                };
+
+                playTone(800, 0, 0.3, 0.5);
+                playTone(800, 0.4, 0.3, 0.5);
+                playTone(1000, 0.8, 0.5, 0.5);
+            }
+
+            startTitleFlash() {
+                let isFlashing = false;
+                let flashCount = 0;
+                const maxFlashes = 10;
+
+                this.titleInterval = setInterval(() => {
+                    if (isFlashing) {
+                        document.title = this.originalTitle;
+                    } else {
+                        document.title = '⏰ 计时结束！';
+                    }
+                    isFlashing = !isFlashing;
+                    flashCount++;
+
+                    if (flashCount >= maxFlashes * 2) {
+                        this.stopTitleFlash();
+                    }
+                }, 500);
+            }
+
+            stopTitleFlash() {
+                if (this.titleInterval) {
+                    clearInterval(this.titleInterval);
+                    this.titleInterval = null;
+                }
+                document.title = this.originalTitle;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            new PomodoroTimer();
+        });
+    </script>
+</body>
+</html>
